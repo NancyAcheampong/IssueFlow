@@ -12,10 +12,38 @@ import type {
 // POST /auth/signup removed (Oct 12) - IssueFlow has no public signup.
 // Account creation is now createUser() below, admin-only.
 
+export interface LoginResult {
+  user: SafeUser;
+  token: string;
+  refreshToken: string;
+  expiresIn: number;
+}
+
 export function login(email: string, password: string) {
-  return apiRequest<{ user: SafeUser; token: string }>("/auth/login", {
+  return apiRequest<LoginResult>("/auth/login", {
     method: "POST",
     body: { email, password },
+  });
+}
+
+// Dec 7 (D-33): trades a refresh token for a new access token *and* a
+// new refresh token (rotation - the one passed in is single-use).
+export function refreshAccessToken(refreshToken: string) {
+  return apiRequest<{ token: string; refreshToken: string; expiresIn: number }>(
+    "/auth/refresh",
+    {
+      method: "POST",
+      body: { refreshToken },
+    },
+  );
+}
+
+// Revokes the refresh token server-side - see AuthContext's logout()
+// for why this matters beyond just clearing local storage.
+export function logoutRequest(refreshToken: string) {
+  return apiRequest<null>("/auth/logout", {
+    method: "POST",
+    body: { refreshToken },
   });
 }
 

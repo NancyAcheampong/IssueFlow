@@ -50,8 +50,44 @@ model User {
   assignedIssues   Issue[]             @relation("IssueAssignee")
   authoredComments Comment[]           @relation("CommentAuthor")
   commentMentions  CommentMention[]
+  refreshTokens    RefreshToken[]
 
   @@map("users")
+}
+
+// Dec 7: refresh-token rotation. The access token (lib/jwt.ts) stays a
+// short-lived, stateless JWT - nothing about that changes. This is the
+// *other* half: a long-lived, server-tracked token that can actually be
+// revoked, which a bare JWT can't be before it expires on its own.
+//
+// `tokenHash` - never the raw token - same reasoning as `passwordHash`:
+// if this table ever leaked, a plaintext long-lived token would let an
+// attacker mint fresh access tokens indefinitely. Hashed with plain
+// SHA-256 here, not bcrypt - unlike a human-chosen password, a refresh
+// token is already a high-entropy random value (lib/refreshToken.ts),
+// so there's nothing for bcrypt's deliberate slowness to defend
+// against, and paying that cost on every refresh call would be pure
+// waste.
+//
+// `revokedAt`/`replacedByTokenId` exist for rotation itself: using a
+// refresh token issues a new one and revokes this one, recording which
+// token replaced it. If a *revoked* token is ever presented again,
+// that's a strong signal the token was stolen and the thief and the
+// real user are now racing each other - lib/refreshToken.ts's reuse
+// handling responds by revoking every refresh token this user has, not
+// just the one reused, forcing a real re-login everywhere.
+model RefreshToken {
+  id                String    @id @default(cuid())
+  userId            String    @map("user_id")
+  tokenHash         String    @unique @map("token_hash")
+  expiresAt         DateTime  @map("expires_at")
+  revokedAt         DateTime? @map("revoked_at")
+  replacedByTokenId String?   @map("replaced_by_token_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
 }
 
 // PRJ-01: a workspace containing issues and one board. `ownerId` is a

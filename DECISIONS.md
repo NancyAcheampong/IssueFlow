@@ -881,4 +881,91 @@ the client.
 
 ---
 
-_Last updated: Oct 12 (admin-provisioned accounts — see git log)._
+## D-33 (local) — Dec 7: refresh-token rotation (updates D-02)
+
+**Decision:** D-02's "access token only for now, refresh tokens are an
+explicitly optional future extension" is now built. `POST /auth/login`
+returns `{ user, token, refreshToken, expiresIn }` instead of just
+`{ user, token }`. New `POST /auth/refresh` (public, rate-limited)
+trades a refresh token for a new access token *and* rotates it - the
+presented token is revoked as part of the exchange, single-use. New
+`POST /auth/logout` (public) revokes a refresh token server-side,
+idempotent. New `RefreshToken` Prisma model + migration
+(`tokenHash` unique, `expiresAt`, `revokedAt`, `replacedByTokenId`),
+new `src/lib/refreshToken.ts` (issue/rotate/revoke), `User.role`
+unaffected.
+
+**Why hash, not store raw:** same reasoning as `passwordHash` - if
+this table ever leaked, a plaintext long-lived token would let an
+attacker mint fresh access tokens indefinitely. Plain SHA-256, not
+bcrypt - a refresh token is already a high-entropy random value
+(`crypto.randomBytes(32)`), not a human-chosen password, so there's
+nothing for bcrypt's deliberate slowness to defend against, and paying
+that cost on every refresh call would be pure waste.
+
+**Why rotation, specifically, not just "a longer-lived second token":**
+rotation is what makes **reuse detection** possible, and reuse
+detection is the actual security property worth having. A refresh
+token is single-use - exchanging it revokes it and issues a new one in
+the same transaction. If an already-*revoked* token is ever presented
+again, the only honest explanation is a client retrying a request
+whose response it never saw; the server can't distinguish that from an
+attacker replaying a token stolen before the legitimate rotation
+happened, so it assumes the worse case: `rotateRefreshToken` revokes
+*every* refresh token that user currently holds, not just rejects this
+one request. A single long-lived refresh token with no rotation has no
+way to ever notice it's been stolen at all - the thief and the real
+user would just both keep working, forever, until it naturally expired.
+
+**Why the access token's JWT payload still doesn't grow:** `lib/jwt.ts`
+has kept its payload to just `sub` since Phase 1, specifically so
+nothing in it can go stale between issuing and using it. Adding
+refresh-token bookkeeping to that payload would be exactly the kind of
+staleness that comment already warns against. The two tokens stay
+architecturally separate on purpose: the access token is stateless and
+self-verifying (fast, no DB hit, can't be revoked early); the refresh
+token is server-tracked and revocable (the opposite tradeoff), sent to
+exactly one endpoint. `getAccessTokenExpiresInSeconds` (new, in
+`jwt.ts`) decodes the token's own `exp` claim back out after signing it
+rather than re-deriving the number a second way from `JWT_EXPIRES_IN` -
+correct regardless of what format that string is in.
+
+**Client:** `AuthContext.tsx` stores both tokens (`api.ts` gets a
+parallel `getStoredRefreshToken`/`setStoredRefreshToken`, same
+try/catch-around-localStorage treatment as the existing token
+functions). On the bootstrap path, a `GET /me` rejection (dead/expired
+access token) now tries the refresh token once before giving up and
+going anonymous - the actual point of having one: closing the tab
+overnight shouldn't force a real re-login. While authenticated, a
+single self-rescheduling `setTimeout` proactively refreshes at 80% of
+the access token's remaining lifetime (`REFRESH_LEAD_FRACTION`) -
+chosen over a reactive "retry after a 401" interceptor because it
+means nothing outside `AuthContext.tsx` needs to know refresh exists
+at all; no API call site changed. `logout()` now actually calls
+`POST /auth/logout` (best-effort - local state clears either way),
+closing the "no server-side logout" gap D-02 originally flagged; the
+already-issued access token keeps working until it naturally expires
+regardless, since there's still no blocklist for it.
+
+**Verified:** `tests/refreshToken.test.ts` (8 tests) against a real
+database - login returns a refresh token; exchanging it works and the
+new access token is genuinely valid (a real `GET /me` with it); the
+just-exchanged token is rejected if presented again (single-use); the
+reuse-detection property specifically - presenting an already-rotated
+token burns the *other*, still-current token from that same session
+too, not just this one request; an unknown/garbage token and a missing
+field are both rejected correctly; logout revokes a token and is
+idempotent. `AuthContext.test.tsx` grew from 6 to 10 tests covering the
+client side the same way. Also verified live against the real running
+app (not just the suites): login via Postman/curl, rotate, replay the
+old token (401), confirm the newly-rotated token got burned too (401)
+exactly as the reuse-detection design intends; separately, the real
+browser UI stores both tokens distinctly, and logout clears local
+storage *and* actually revokes the token server-side (confirmed by
+then trying to use the "logged out" token directly against the API).
+Full suite re-verified green after: 198 server tests, 29 client tests,
+both builds, both lints.
+
+---
+
+_Last updated: Dec 7 (refresh-token rotation — see git log)._

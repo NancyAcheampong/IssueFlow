@@ -13,3 +13,11 @@ export const loginSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+
+// Dec 7 (D-33): both /auth/refresh and /auth/logout just need the raw
+// refresh token itself - same shape, shared schema.
+export const refreshTokenSchema = z.object({
+  refreshToken: z.string().trim().min(1, "A refresh token is required."),
+});
+
+export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
