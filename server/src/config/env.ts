@@ -11,6 +11,15 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
   JWT_EXPIRES_IN: z.string().default("1d"),
+  // Dec 7: refresh-token rotation (lib/refreshToken.ts) - how long a
+  // refresh token stays valid before it must be used or re-obtained via
+  // login. Deliberately a separate, much longer lifetime than the
+  // access token's: the access token is the thing sent on every
+  // request and worth keeping short-lived, the refresh token is only
+  // ever sent to one endpoint (POST /auth/refresh) and is what lets a
+  // session survive the access token expiring without forcing a
+  // password re-entry.
+  REFRESH_TOKEN_EXPIRES_IN_DAYS: z.coerce.number().int().positive().default(30),
   // Oct 12: IssueFlow provisions accounts admin-first, not via public
   // signup - these seed the one ADMIN account at startup (see
   // lib/seedAdmin.ts). Required, same NFR-08 "refuse to start rather

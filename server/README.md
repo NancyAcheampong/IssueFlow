@@ -37,7 +37,9 @@ Error responses always use one envelope shape (spec API-03):
 | ------ | --------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/health`                                     | Public            | Liveness only, no dependencies checked                                                                                                                                                                                                                                                                           |
 | GET    | `/api/v1/status`                              | Public            | Readiness — also checks the database                                                                                                                                                                                                                                                                             |
-| POST   | `/api/v1/auth/login`                          | Public            | AUTH-02. Verifies credentials, returns `{ user, token }`. Wrong password and unknown email return the identical error (AUTH-07 — no account enumeration). Rate-limited (20/15min per IP — D-27, resolving D-10's deferred item).                                                                               |
+| POST   | `/api/v1/auth/login`                          | Public            | AUTH-02. Verifies credentials, returns `{ user, token, refreshToken, expiresIn }`. Wrong password and unknown email return the identical error (AUTH-07 — no account enumeration). Rate-limited (20/15min per IP — D-27, resolving D-10's deferred item).                                                       |
+| POST   | `/api/v1/auth/refresh`                        | Public            | D-33. Body `{ refreshToken }`. Rotates — the presented token is revoked and a new `{ token, refreshToken, expiresIn }` pair is issued. Reusing an already-rotated token revokes every refresh token that user currently holds (theft signal, not just this one request failing). Rate-limited same as login.   |
+| POST   | `/api/v1/auth/logout`                         | Public            | D-33. Body `{ refreshToken }`. Revokes it server-side; idempotent (an unknown/already-revoked token still 204s). The access token already issued keeps working until it naturally expires — there's nothing to revoke there without a separate blocklist.                                                      |
 | GET    | `/api/v1/me`                                  | **Authenticated** | AUTH-04. First protected route — requires `Authorization: Bearer <token>`, via `requireAuth` middleware.                                                                                                                                                                                                         |
 | POST   | `/api/v1/admin/users`                         | **Admin only**    | D-32. Replaces the old public signup — IssueFlow has no self-service account creation. Same email/displayName/password shape signup used to take; the admin sets the account's initial password directly. Rate-limited same as login.                                                                          |
 | GET    | `/api/v1/admin/users`                         | **Admin only**    | D-32. Full user roster, so the admin has somewhere to see who already has an account.                                                                                                                                                                                                                            |
@@ -81,6 +83,38 @@ server). See DECISIONS.md D-24/D-25.
 | Server → Client | `join:error`     | `{ message }`                  | Not a member (or a malformed/missing project id) — same non-leakage as a REST 404.                                     |
 | Client → Server | `leave`          | `projectId: string`            | Leaves the room.                                                                                                       |
 | Server → Client | `project:changed`| `{ type: "issue" \| "comment" \| "label" }` | Broadcast to everyone in the project's room after a write commits. Carries no record data on purpose — D-25. |
+
+## Auth tokens (D-33, Dec 7)
+
+Two tokens, two different jobs. The **access token** (`src/lib/jwt.ts`)
+is a short-lived, stateless JWT sent on every request — the thing
+that can't be revoked before it expires on its own, by design (no
+blocklist to check on every request). The **refresh token**
+(`src/lib/refreshToken.ts`) is the opposite: a long-lived, server-
+tracked opaque random value, only ever sent to `POST /auth/refresh`,
+that *can* be revoked, because there's exactly one database row to
+flip. `RefreshToken.tokenHash` stores a SHA-256 hash, never the raw
+value — same "don't persist the secret itself" reasoning as
+`passwordHash`, though SHA-256 rather than bcrypt here: the token is
+already high-entropy and random (`crypto.randomBytes(32)`), not a
+human-chosen password, so there's nothing for bcrypt's deliberate
+slowness to defend against.
+
+**Rotation**: using a refresh token revokes it and issues a new one in
+the same transaction — a refresh token is single-use. **Reuse
+detection** is the actual security property that buys: if an already-
+revoked token is presented again, the only honest explanation is a
+retried request that never saw its own response; since the server
+can't tell that apart from an attacker replaying a token they stole
+before the legitimate rotation happened, it assumes the worse case —
+every refresh token that user currently holds gets revoked, not just
+this one request failing, forcing a real re-login everywhere.
+Logout revokes the current refresh token the same way, closing the
+"no server-side logout" gap D-02 originally flagged — the access
+token already issued keeps working until it naturally expires either
+way. See `tests/refreshToken.test.ts` for all of this proved against a
+real database (login → refresh → replay-the-old-token →
+confirm-the-new-one-got-burned-too), not just asserted.
 
 ## Security (Oct 6 review — D-27; Oct 9 — D-30)
 
@@ -226,6 +260,7 @@ See `.env.example` for the full list with comments. Summary:
 | `DATABASE_URL`   | Postgres connection string (Prisma format)               |
 | `JWT_SECRET`     | Signing secret for auth tokens (Phase 1)                 |
 | `JWT_EXPIRES_IN` | Access token lifetime                                    |
+| `REFRESH_TOKEN_EXPIRES_IN_DAYS` | Refresh token lifetime, in days (D-33)    |
 | `ADMIN_EMAIL`    | Seeded admin account's email (D-32) — no public signup   |
 | `ADMIN_PASSWORD` | Seeded admin account's initial password                  |
 | `ALLOWED_ORIGIN` | Comma-separated list of frontend origins allowed by CORS |
@@ -262,6 +297,15 @@ Current coverage:
   request is 401, and a real logged-in non-admin member's request is
   403 - account creation isn't just moved behind *a* login, it's
   genuinely admin-gated.
+- `tests/refreshToken.test.ts` (D-33) — the actual rotation/reuse
+  behavior proved against a real database, not just the endpoints'
+  shapes: login returns a refresh token; exchanging it for a new pair
+  works and the new access token is really valid (a genuine `GET /me`
+  with it); the just-exchanged token is single-use (reusing it is
+  401); presenting an *already-rotated* token burns every other
+  refresh token that session currently holds too, not just this one
+  request (the actual theft-detection property "rotation" is for);
+  `POST /auth/logout` revokes a token server-side and is idempotent.
 - `tests/authRateLimit.test.ts` — proves the Oct 6/D-27 rate limiter
   actually enforces its threshold (not just that it's configured):
   `createAuthRateLimit({ skip: false })` mounted on a throwaway Express

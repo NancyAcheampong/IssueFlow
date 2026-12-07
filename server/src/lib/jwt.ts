@@ -1,9 +1,10 @@
 import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
 
-// D-02: access token only for now (JWT_EXPIRES_IN defaults to 1d in
-// .env.example); refresh tokens are an explicitly optional future
-// extension per the spec, not something Phase 1 needs.
+// D-02 (updated Dec 7 - see D-33): refresh-token rotation
+// (lib/refreshToken.ts) is the "optional future extension" this
+// comment used to defer - now built. This file is still only the
+// stateless access-token half; nothing here changes.
 //
 // Payload is deliberately minimal - just the user id (`sub`, the
 // standard JWT claim name for "subject"). Nothing else goes in here on
@@ -26,4 +27,20 @@ export function signAccessToken(payload: AccessTokenPayload): string {
 
 export function verifyAccessToken(token: string): AccessTokenPayload {
   return jwt.verify(token, env.JWT_SECRET) as AccessTokenPayload;
+}
+
+// Dec 7: lets the client schedule its own proactive refresh (see
+// client/src/lib/AuthContext.tsx) without having to parse JWT_EXPIRES_IN
+// strings itself - decoding the token Jwt already signed and reading
+// its own `exp` claim back is more robust than re-deriving the same
+// number a second way, and it's correct regardless of what format
+// JWT_EXPIRES_IN happens to be in ("1d", "15m", a bare number of
+// seconds, ...). `jwt.decode` (not `verify`) is fine here - this token
+// was just signed by this same process, there's nothing to verify.
+export function getAccessTokenExpiresInSeconds(token: string): number {
+  const decoded = jwt.decode(token) as { exp?: number } | null;
+  if (!decoded?.exp) {
+    throw new Error("Signed access token is missing an exp claim.");
+  }
+  return decoded.exp - Math.floor(Date.now() / 1000);
 }

@@ -8,6 +8,7 @@ const API_BASE_URL =
   "http://localhost:4000/api/v1";
 
 const TOKEN_STORAGE_KEY = "issueflow.token";
+const REFRESH_TOKEN_STORAGE_KEY = "issueflow.refreshToken";
 
 export function getStoredToken(): string | null {
   try {
@@ -29,6 +30,29 @@ export function setStoredToken(token: string | null): void {
   } catch {
     // Same reasoning as getStoredToken - losing persistence isn't
     // worth failing the calling action over.
+  }
+}
+
+// Dec 7 (D-33): same storage treatment as the access token - stored
+// alongside it (not combined into one key) so AuthContext can clear or
+// read either independently.
+export function getStoredRefreshToken(): string | null {
+  try {
+    return localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredRefreshToken(refreshToken: string | null): void {
+  try {
+    if (refreshToken) {
+      localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
+    } else {
+      localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Same reasoning as setStoredToken.
   }
 }
 

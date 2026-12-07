@@ -118,9 +118,19 @@ found live when exactly this happened during manual testing.
 - `src/lib/endpoints.ts` - one function per API call the frontend
   actually makes - the only place that knows the server's URL shapes.
 - `src/lib/AuthContext.tsx` - the stateless-bearer-token session model
-  (matches the server's D-02: no refresh token, no server-side
-  logout). A stored token is re-verified against `GET /me` on load,
-  not trusted blindly.
+  (D-02), now paired with refresh-token rotation (D-33, Dec 7). A
+  stored access token is re-verified against `GET /me` on load, not
+  trusted blindly; if that check fails, the stored *refresh* token
+  (not previously part of this model) gets one try before giving up
+  and going anonymous - the point of having one at all is that closing
+  the tab overnight shouldn't force a real re-login. While
+  authenticated, a single self-rescheduling `setTimeout` (not a 401-
+  triggered retry interceptor) proactively refreshes at 80% of the
+  current access token's remaining lifetime - simpler, and means
+  nothing outside this file needs to know refresh exists. `logout()`
+  now actually calls the server (`POST /auth/logout`) to revoke the
+  refresh token, closing the "no server-side logout" gap D-02
+  originally flagged, best-effort (local state clears either way).
 - `src/lib/boardLogic.ts` - **pure** board-manipulation functions
   (`computeMove`, `resolveDropTarget`, `replaceIssueInBoard`) with no
   React or @dnd-kit dependency, so the core "what does a move actually
@@ -265,16 +275,20 @@ on unmount; filters pass through to `getBoard` unchanged; a *new
 object* with identical filter content does NOT trigger a refetch, but
 actually different content does (the stringify-as-dependency-key
 design, proven directly rather than just asserted). `AuthContext.test.tsx`
-(6 tests, added Oct 7 - this session logic had zero coverage until
-then; one more, for `signup()`, was removed Oct 12 along with
-`signup()` itself - D-32) proves the actual session lifecycle: no
-stored token goes straight to anonymous without ever calling the API;
-a stored token is only trusted *after* `GET /me` confirms it (loading
--> authenticated), never blindly; a token `GET /me` rejects is
-actively cleared from storage, not just ignored (otherwise the next
-load retries the same dead token forever); `login()` stores the new
-token and becomes authenticated; `logout()` clears both storage and
-in-memory state; `useAuth()` throws outside an `AuthProvider`.
+(10 tests, added Oct 7, extended Dec 7 for D-33's refresh-token
+rotation) proves the actual session lifecycle: no stored token goes
+straight to anonymous without ever calling the API; a stored token is
+only trusted *after* `GET /me` confirms it (loading -> authenticated),
+never blindly; when `GET /me` rejects a dead token, the stored
+*refresh* token gets a real try (a genuine `refreshAccessToken` call,
+only mocked at the HTTP boundary) before falling back to anonymous,
+and everything gets cleared if that fails too; `login()`/`logout()`
+store/clear both tokens, and `logout()` genuinely calls the server to
+revoke the refresh token (and still clears local state if that call
+fails); a real, short-lived (`expiresIn: 0.1` seconds, real timers, not
+faked) token proves the proactive-refresh scheduling actually fires on
+its own, not just that the function exists; `useAuth()` throws outside
+an `AuthProvider`.
 
 `SignupPage.test.tsx` (3 tests, added Oct 8 as a direct regression
 test for the D-29 accessible-name bug) was removed Oct 12 along with
