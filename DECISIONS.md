@@ -968,4 +968,79 @@ both builds, both lints.
 
 ---
 
-_Last updated: Dec 7 (refresh-token rotation — see git log)._
+## D-34 (local) — Dec 8: issue detail view (edit, close/reopen, labels, comments)
+
+**Decision:** Build a frontend for everything the server has supported
+since Phase 2/3 but that had zero UI: viewing/editing an issue's
+title/description/assignee, closing/reopening it, attaching/detaching/
+creating labels, and posting comments with threaded replies. This was
+flagged mid-session ("Can't see edit issue can't see so many functions
+listed in the schedule.") - the backend routes, schemas, services and
+tests all already existed (`GET/PATCH /issues/:id`, `/close`,
+`/reopen`, `/comments`, `/labels`, `/issues/:id/labels`); the gap was
+entirely that no page or route ever surfaced them. No backend changes
+were needed or made. New `client/src/pages/IssueDetailPage.tsx`,
+routed at `/issues/:issueId`; a board card's title (`Card.tsx`) is now
+a `<Link>` to it instead of plain text.
+
+**Why refetch comments after posting instead of local-inserting:**
+`handlePostComment`/`handlePostReply` both call `listComments` again
+rather than appending the new comment to state by hand. Slightly more
+network traffic, but it sidesteps an entire class of bug (constructing
+a fake-but-correct comment object client-side, getting the server's
+actual id/createdAt/bodyHtml wrong) for a list that's never going to be
+large enough for the extra round trip to be felt.
+
+**Why a separate pure `buildCommentThread` function
+(`src/lib/commentThreading.ts`) instead of threading inline in the
+component:** same reasoning as `boardLogic.ts` (D-14-era convention) -
+the actual interesting logic (group by `parentId`, assign a `depth` by
+recursing from each root) is fully unit-testable with plain data, no
+rendering, no mocking. It relies on one guarantee from the API: parents
+always appear before their children in the returned list (createdAt-
+ascending) - a comment can't reply to one that doesn't exist yet, so
+this holds by construction, not by accident.
+
+**Why `dangerouslySetInnerHTML` here is actually safe:** a comment's
+`bodyHtml` is Markdown already rendered *and sanitized* server-side
+(D-15, `sanitize-html`) specifically so the client never has to make
+this call itself. The alternative - sending raw `bodyMarkdown` and
+rendering/sanitizing client-side too - would mean maintaining two
+sanitization implementations that both have to agree on what's safe;
+trusting the server's single sanitized output is simpler and the
+narrower surface to reason about. Marked inline in the code, not just
+here, since "this dangerouslySetInnerHTML is fine" is exactly the kind
+of claim a future reader shouldn't have to take on faith.
+
+**Why the edit form sends title/description/assigneeId together rather
+than diffing which changed:** `PATCH /issues/:id`'s schema only
+requires at least one field, but sending whichever subset actually
+changed means tracking three independent dirty flags for no real
+benefit - the issue is always re-fetched into fresh draft state when
+edit mode opens, so sending all three current draft values is
+idempotent and no more expensive than sending one.
+
+**Verified:** `commentThreading.test.ts` (6 tests) - empty list,
+top-level ordering, a reply nests deeper than its parent, arbitrary
+nesting depth, multiple replies to one parent keep order, and a reply
+appearing before an unrelated sibling in raw list order still groups
+under its real parent rather than interleaving. Full client suite
+(35 tests), build, and lint all re-verified green. Live-verified
+end-to-end against a running server + browser (Playwright): logged in,
+created a second user and a project, created an issue, opened it via
+the new card-title link, edited title/description/assignee and
+confirmed the save rendered, closed then reopened the issue (status
+badge and button text both flip correctly), created a label then
+attached and detached it from the issue (chip actually
+appears/disappears), posted a top-level comment and a threaded reply,
+then reloaded the page and confirmed every change had actually
+persisted server-side.
+
+**Known gap, deliberately not addressed here:** no realtime refresh on
+this page - unlike `BoardPage`, it doesn't listen for `project:changed`
+events, so another person's concurrent edit/comment/label change won't
+appear until you reload. See `client/README.md`'s Known gaps section.
+
+---
+
+_Last updated: Dec 8 (issue detail view — see git log)._

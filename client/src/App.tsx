@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { BoardPage } from "./pages/BoardPage";
+import { IssueDetailPage } from "./pages/IssueDetailPage";
 import { CreateUserPage } from "./pages/CreateUserPage";
 import { RequireAuth } from "./components/RequireAuth";
 import { RequireAdmin } from "./components/RequireAdmin";
@@ -23,6 +24,14 @@ export function App() {
         element={
           <RequireAuth>
             <BoardPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/issues/:issueId"
+        element={
+          <RequireAuth>
+            <IssueDetailPage />
           </RequireAuth>
         }
       />

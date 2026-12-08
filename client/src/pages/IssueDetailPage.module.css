@@ -1,0 +1,252 @@
+.page {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-8);
+}
+
+.backLink {
+  display: inline-block;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin-bottom: var(--space-4);
+}
+
+.backLink:hover {
+  color: var(--accent);
+}
+
+.issueHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.issueNumber {
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+  font-weight: 600;
+}
+
+.statusBadge {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--status-backlog);
+}
+
+.statusBadge[data-status="TODO"] {
+  background: var(--status-todo);
+}
+
+.statusBadge[data-status="IN_PROGRESS"] {
+  background: var(--status-in-progress);
+}
+
+.statusBadge[data-status="DONE"] {
+  background: var(--status-done);
+}
+
+.issueHeader button {
+  margin-left: auto;
+}
+
+.title {
+  font-size: var(--fs-xl);
+  margin: 0 0 var(--space-3);
+}
+
+.description {
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  margin: 0 0 var(--space-4);
+}
+
+.meta {
+  display: flex;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-sm);
+}
+
+.meta dt {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: var(--space-1);
+}
+
+.meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.editForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.editActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.section h2 {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+  margin: 0 0 var(--space-3);
+}
+
+.labelChips {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.labelChip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 0.2rem 0.3rem 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--chip-color, var(--border));
+  color: #fff;
+}
+
+.labelChip button {
+  background: none;
+  border: none;
+  padding: 0 0.3rem;
+  color: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  min-height: 0;
+}
+
+.noLabels,
+.noComments {
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.attachForm {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.newLabelForm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.newLabelForm input[type="text"] {
+  flex: 1 1 10rem;
+}
+
+.commentList {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.comment {
+  border-left: 2px solid var(--border);
+  padding-left: var(--space-3);
+}
+
+.commentMeta {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  font-size: var(--fs-xs);
+  margin-bottom: var(--space-1);
+}
+
+.commentAuthor {
+  font-weight: 600;
+}
+
+.commentDate {
+  color: var(--text-faint);
+}
+
+.commentBody {
+  font-size: var(--fs-sm);
+  margin-bottom: var(--space-2);
+}
+
+.commentBody :global(p) {
+  margin: 0 0 var(--space-2);
+}
+
+.commentBody :global(p:last-child) {
+  margin-bottom: 0;
+}
+
+.replyToggle {
+  font-size: var(--fs-xs);
+  padding: 0.25rem 0.6rem;
+  background: none;
+}
+
+.replyForm,
+.newCommentForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.newCommentForm label {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.replyForm textarea,
+.newCommentForm textarea {
+  resize: vertical;
+}

@@ -83,3 +83,16 @@ export interface IssueFilters {
   assigneeId?: string[];
   labelId?: string[];
 }
+
+export interface Comment {
+  id: string;
+  issueId: string;
+  authorId: string;
+  parentId: string | null;
+  bodyMarkdown: string;
+  // Already rendered + sanitized server-side (D-15) - the client never
+  // handles raw bodyMarkdown for display, only for editing/resubmitting.
+  bodyHtml: string;
+  createdAt: string;
+  updatedAt: string;
+}

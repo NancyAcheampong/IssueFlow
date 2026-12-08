@@ -1,6 +1,7 @@
 import { apiRequest } from "./api";
 import type {
   Board,
+  Comment,
   Issue,
   IssueFilters,
   IssueStatus,
@@ -176,4 +177,106 @@ export function createUser(
 
 export function listUsers(token: string) {
   return apiRequest<{ users: SafeUser[] }>("/admin/users", { token });
+}
+
+// Issue detail view (Dec 8) - the backend has supported all of this
+// since Phase 2/3; none of it had a client function (or a page) until
+// now.
+
+export function getIssue(token: string, issueId: string) {
+  return apiRequest<{ issue: Issue }>(`/issues/${issueId}`, { token });
+}
+
+export interface UpdateIssueInput {
+  title?: string;
+  description?: string;
+  assigneeId?: string | null;
+}
+
+export function updateIssue(
+  token: string,
+  issueId: string,
+  input: UpdateIssueInput,
+) {
+  return apiRequest<{ issue: Issue }>(`/issues/${issueId}`, {
+    method: "PATCH",
+    token,
+    body: input,
+  });
+}
+
+export function closeIssue(token: string, issueId: string) {
+  return apiRequest<{ issue: Issue }>(`/issues/${issueId}/close`, {
+    method: "POST",
+    token,
+  });
+}
+
+export function reopenIssue(token: string, issueId: string) {
+  return apiRequest<{ issue: Issue }>(`/issues/${issueId}/reopen`, {
+    method: "POST",
+    token,
+  });
+}
+
+export function listComments(token: string, issueId: string) {
+  return apiRequest<{ comments: Comment[] }>(`/issues/${issueId}/comments`, {
+    token,
+  });
+}
+
+export function createComment(
+  token: string,
+  issueId: string,
+  bodyMarkdown: string,
+  parentId?: string,
+) {
+  return apiRequest<{ comment: Comment }>(`/issues/${issueId}/comments`, {
+    method: "POST",
+    token,
+    body: { bodyMarkdown, parentId },
+  });
+}
+
+export function createLabel(
+  token: string,
+  projectId: string,
+  name: string,
+  color: string,
+) {
+  return apiRequest<{ label: Label }>(`/projects/${projectId}/labels`, {
+    method: "POST",
+    token,
+    body: { name, color },
+  });
+}
+
+export function deleteLabel(token: string, projectId: string, labelId: string) {
+  return apiRequest<null>(`/projects/${projectId}/labels/${labelId}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export function listIssueLabels(token: string, issueId: string) {
+  return apiRequest<{ labels: Label[] }>(`/issues/${issueId}/labels`, {
+    token,
+  });
+}
+
+// Returns the issue's full, updated label list (not just the one
+// attached) - matches what the server actually sends back.
+export function attachLabel(token: string, issueId: string, labelId: string) {
+  return apiRequest<{ labels: Label[] }>(`/issues/${issueId}/labels`, {
+    method: "POST",
+    token,
+    body: { labelId },
+  });
+}
+
+export function detachLabel(token: string, issueId: string, labelId: string) {
+  return apiRequest<null>(`/issues/${issueId}/labels/${labelId}`, {
+    method: "DELETE",
+    token,
+  });
 }

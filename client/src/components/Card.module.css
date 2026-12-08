@@ -33,9 +33,16 @@
 }
 
 .cardTitle {
+  display: block;
   margin: 0 0 var(--space-2);
   font-weight: 600;
   font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.cardTitle:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .cardDescription {

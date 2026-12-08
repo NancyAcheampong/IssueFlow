@@ -1,5 +1,6 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { Link } from "react-router-dom";
 import { ISSUE_STATUSES, STATUS_LABELS } from "../lib/types";
 import type { Issue, IssueStatus } from "../lib/types";
 import styles from "./Card.module.css";
@@ -51,9 +52,17 @@ export function Card({ issue, onMoveToColumn }: CardProps) {
       {...attributes}
       {...listeners}
     >
-      <p className={styles.cardTitle}>
+      <Link
+        to={`/issues/${issue.id}`}
+        className={styles.cardTitle}
+        // Same reasoning as the "Move to" select's onPointerDown below
+        // - without this, dnd-kit's pointer-sensor listeners spread on
+        // this <li> can swallow the click before the link ever sees
+        // it, especially on touch.
+        onPointerDown={(event) => event.stopPropagation()}
+      >
         #{issue.number} {issue.title}
-      </p>
+      </Link>
       {issue.description && (
         <p className={styles.cardDescription}>{issue.description}</p>
       )}

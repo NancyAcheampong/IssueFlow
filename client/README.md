@@ -149,7 +149,28 @@ found live when exactly this happened during manual testing.
 - `src/components/Column.tsx` / `Card.tsx` - the board UI. Each card is
   both draggable (pointer or keyboard, via @dnd-kit) and carries an
   explicit "Move to" `<select>` - two ways to trigger the exact same
-  move (D-22).
+  move (D-22). A card's title (`Card.tsx`) is now also a `<Link>` to
+  `/issues/:issueId` (D-34, Dec 8) - same `onPointerDown`
+  `stopPropagation` trick already used by the "Move to" `<select>`, so
+  clicking the title opens the issue instead of starting a drag.
+- `src/pages/IssueDetailPage.tsx` (D-34, Dec 8) - the issue detail
+  view: view/edit title, description and assignee; close/reopen;
+  attach/detach/create labels; threaded comments with replies. The
+  server has supported all of this since Phase 2/3 - this page is pure
+  frontend, no backend changes. Two small pieces of supporting logic
+  came out of it: `src/lib/commentThreading.ts` (`buildCommentThread`,
+  a pure function, no React dependency - groups comments by `parentId`
+  and assigns each a `depth` for indentation, relying on the API's
+  createdAt-ascending order to guarantee a parent is always seen before
+  its children; see `commentThreading.test.ts`), and a `Comment` type
+  added to `src/lib/types.ts`. A comment's `bodyHtml` is rendered via
+  `dangerouslySetInnerHTML` directly - safe specifically because the
+  server already renders and sanitizes Markdown server-side (D-15,
+  `sanitize-html`), so the client never touches raw, untrusted
+  Markdown for display. Posting a comment or reply refetches the whole
+  comment list rather than inserting into local state by hand -
+  simpler, and the list is never large enough for the extra round trip
+  to matter.
 
 ## Responsive (Sep 21)
 
@@ -274,7 +295,18 @@ correct pre-move `version` is sent for optimistic concurrency; a
 on unmount; filters pass through to `getBoard` unchanged; a *new
 object* with identical filter content does NOT trigger a refetch, but
 actually different content does (the stringify-as-dependency-key
-design, proven directly rather than just asserted). `AuthContext.test.tsx`
+design, proven directly rather than just asserted). `commentThreading.test.ts` (6 tests, added Dec 8 for D-34) proves
+`buildCommentThread`'s actual grouping behavior directly rather than
+just exercising it through the page: an empty list; top-level ordering
+preserved; a reply gets a deeper `depth` than its parent; arbitrarily
+deep nesting (a reply to a reply); multiple replies to the same parent
+keep their relative order; and - the one most worth stating
+separately - a reply that appears *before* an unrelated sibling in the
+raw API list order still groups under its real parent rather than
+getting interleaved, proving the grouping is by `parentId`, not by
+list position.
+
+`AuthContext.test.tsx`
 (10 tests, added Oct 7, extended Dec 7 for D-33's refresh-token
 rotation) proves the actual session lifecycle: no stored token goes
 straight to anonymous without ever calling the API; a stored token is
@@ -319,6 +351,21 @@ script isn't committed (it needed Playwright, which isn't otherwise
 part of this project's toolchain) - the committed Vitest suite above
 is the durable, repeatable coverage.
 
+Beyond the committed suite, the Dec 8 issue detail view (D-34) was
+verified live end-to-end against a running server + browser: opening
+an issue via the card title link, editing title/description/assignee
+and confirming the save renders, close then reopen flipping the status
+badge and button text both ways, creating a label then attaching and
+detaching it from the issue (confirming the chip actually
+appears/disappears, not just that the request didn't error), posting a
+top-level comment and a threaded reply to it, and reloading the page to
+confirm every change actually persisted server-side rather than only
+existing in local state. Not committed as a Vitest suite for the same
+reason as the drag-and-drop flow above (Playwright, not part of this
+project's test toolchain) - `commentThreading.test.ts` above is the
+durable, repeatable coverage for the one piece of new logic that
+warranted it.
+
 ## Known gaps / deliberately out of scope for now
 
 - No live drag preview *during* a cross-column drag - `onDragEnd`
@@ -358,3 +405,11 @@ is the durable, repeatable coverage.
     once created. Real gaps for an actual rollout, not addressed here
     since they weren't part of what was asked for; worth a follow-up
     pass before this is handed to real coworkers.
+- `IssueDetailPage` (D-34) doesn't listen for realtime `project:changed`
+  events the way `BoardPage` does - if someone else edits the issue,
+  attaches a label, or posts a comment while you're looking at the same
+  issue, you won't see it until you reload. `useBoard.ts`'s realtime
+  wiring was deliberately not reused here; doing so properly means
+  deciding what "this issue changed" should mean narrowed down from a
+  whole-project event, which is a real design question on its own, not
+  a quick wire-up.
